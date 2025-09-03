@@ -4,9 +4,9 @@ const baseURL = process.env.NEXT_PUBLIC_APP_URL;
 
 const apiAdminInstance = axios.create({
   baseURL,
-  headers: {
-    'Content-Type': 'application/json'
-  }
+  // headers: {
+  //   'Content-Type': 'multipart/form-data'
+  // }
 })
 
 // Optional: Add token automatically if available
@@ -39,7 +39,6 @@ apiAdminInstance.interceptors.response.use(
   },
   error => {
     const { response } = error;
-    console.log("throw", response);
   
     if (response.status === 401) {
       localStorage.removeItem('auth_token');

@@ -13,7 +13,10 @@ import {
   MenuItem,
   InputAdornment,
   Tooltip,
-  Stack
+  Stack,
+  Skeleton,
+  Chip,
+  Paper
 } from '@mui/material'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -32,23 +35,30 @@ import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker'
 import { toast } from 'react-toastify'
 import CampaignViewLogDialog from '@/components/dialogs/campaign-view-log'
 import {
-  campaignStatusType,
   frequencyTypeDropDown,
   publishingModeType,
   scheduleTypeDropDown
 } from '@/comman/dropdownOptions/DropdownOptions'
 import { ShowErrorToast, ShowSuccessToast } from '@/comman/toastsCustom/Toast'
+import Loader from '@/components/Loader'
+import FilterCampaign from './FilterCampaign'
+import { email } from 'valibot'
+import LocalAudienceGrid from './LocalAudienceGrid'
 
 const CreateCampaign = () => {
   const router = useRouter()
   const { lang: locale } = useParams()
   const { settings } = useSettings()
+  const connection = useSelector((state: RootState) => state.dataLack)
+
   const announcementId = localStorage.getItem('announcementId')
   const searchParams = useSearchParams()
   const ids = atob(decodeURIComponent(searchParams.get('id') || ''))
   const adminStore = useSelector((state: RootState) => state.admin)
 
   const [selectedChannel, setSelectedChannel] = useState<string[]>([])
+  console.log('selectedChannel', selectedChannel)
+
   const [rolesList, setRolesList] = useState<RoleOption[]>([])
   const [selectedData, setSelectedData] = useState([])
   const [startDateTime, setStartDateTime] = useState<Dayjs | null>(dayjs())
@@ -57,11 +67,14 @@ const CreateCampaign = () => {
   const [selectedLabelsDataLack, setSelectedLabelsDataLack] = useState([])
   const [filterWishDataLack, setFilterWishDataLack] = useState<RoleOption[]>([])
   const [filterWishSelectedLabelsDataLack, setFilterWishSelectedLabelsDataLack] = useState([])
+  const [filterWishCommonColumn, setFilterWishCommonColumn] = useState(['f_name', 'email', 'l_name', 'phone'])
 
   const [selectedIds, setSelectedIds] = useState([])
+  console.log("selectedIds",selectedIds);
+  
   const [status, setStatus] = useState('One Time')
-  const [mode, setMode] = useState('One Time')
-  const [scheduleType, setScheduleType] = useState('Now')
+  const [mode, setMode] = useState('one_time')
+  const [scheduleType, setScheduleType] = useState('now')
   const [recurringCount, setRecurringCount] = useState<string>('')
   const [recurringType, setRecurringType] = useState('month')
   const [note, setNote] = useState('')
@@ -72,6 +85,12 @@ const CreateCampaign = () => {
   const [viewEmailLog, setViewEmailLog] = useState([])
   const [viewNotificationLog, setViewNotificationLog] = useState([])
   const [error, setError] = useState('')
+  const [selectRowId, setSelectRowId] = useState([])
+
+  //   const [error, setError] = useState({
+  //   message: '',
+  //   mode: ''
+  // })
   const [paginationInfoLog, setPaginationInfoLog] = useState({
     page: 0,
     perPage: 10
@@ -84,6 +103,74 @@ const CreateCampaign = () => {
   const [paginationNotification, setPaginationNotification] = useState({ page: 0, perPage: 10 })
   const [totalRowsNotification, setTotalRowsNotification] = useState(0)
   const [connectDataLack, setConnectDataLack] = useState('')
+  const [roleLoading, setroleLoading] = useState(false)
+  const [isLoading, setisLoading] = useState(false)
+  const [loaderMain, setloaderMain] = useState(false)
+
+  // Comman column Filter
+  const [commanColumnFilter, setCommanColumnFilter] = useState<any>({
+    first_name: '',
+    last_name: '',
+    email: '',
+    phone: '',
+    gender: ''
+  })
+
+  const [parentForm, setParentForm] = useState<any>({
+    par_code: '',
+    par_name: '',
+    contact_type: [],
+    email: '',
+    mobile_phone1: '',
+    mobile_phone2: '',
+    addr1: '',
+    addr2: '',
+    town_sub: '',
+    state_code: '',
+    post_code: '',
+    home_phone: ''
+  })
+
+  const [teacherForm, setTeacherForm] = useState<any>({
+    first_name: '',
+    gender: '',
+    teacher_code: '',
+    emp_code: '',
+    salutation: '',
+    surname: '',
+    other_name: '',
+    preferred_name: '',
+    dob: '',
+    start_date: '',
+    end_date: '',
+    emp_status: '',
+    award_code: '',
+    award_description: '',
+    rol_code: '',
+    rol_description: '',
+    position_title: '',
+    p_mobile: '',
+    p_email: '',
+    school_email: ''
+  })
+
+  const [studentForm, setStudentForm] = useState<any>({
+    first_name: '',
+    gender: '',
+    last_name: '',
+    mobile_phone1: '',
+    email: '',
+    par_code: '',
+    student_code: '',
+    preferred_name: '',
+    year_group: '',
+    class_code: '',
+    dob: '',
+    entry_date: '',
+    exit_date: '',
+    status: '',
+    house: ''
+  })
 
   const isRecurring = mode === 'recurring'
 
@@ -132,29 +219,7 @@ const CreateCampaign = () => {
     email: 'Email',
     sms: 'SMS'
   }
-  const handleFilterChange = (newValues: any) => {
-    setSelectedLabels(newValues)
 
-    if (newValues && newValues.length > 0) {
-      const selectedRoles = newValues.map((val: any) => val.name.toLowerCase())
-      // Example filter logic (if your data has 'role' field)
-      // const filtered = data.filter(item =>
-      //   selectedRoles.includes(item.role.toLowerCase())
-      // );
-      // setFilteredData(filtered);
-    } else {
-      setSelectedData([]) // or show all
-    }
-  }
-
-  const handleFilterChangeDataLack = (newValues: any) => {
-    setSelectedLabelsDataLack(newValues)
-
-    if (newValues && newValues.length > 0) {
-    } else {
-      setSelectedData([]) // or show all
-    }
-  }
   const handleFilterRoleUserChangeDataLack = (newValues: any) => {
     setFilterWishSelectedLabelsDataLack(newValues)
 
@@ -182,9 +247,16 @@ const CreateCampaign = () => {
 
   const fetchDataLack = async () => {
     try {
+      setroleLoading(true)
       const response = await api.get(`${endPointApi.getAllRolesDataLack}`)
-      const roles: RoleOption[] = response.data.roles.map((r: any) => ({ id: r.rol_name, name: r.rol_name }))
-      setRolesListDataLack(roles)
+      if (response.data.status === 'success') {
+        const roles: RoleOption[] = response.data.roles.map((r: any) => ({
+          id: r.rol_name,
+          name: r.rol_name.charAt(0).toUpperCase() + r.rol_name.slice(1)
+        }))
+        setRolesListDataLack(roles)
+        setroleLoading(false)
+      }
     } catch (err) {
       return null
     }
@@ -195,23 +267,65 @@ const CreateCampaign = () => {
   }, [])
 
   const fetchFilterDataLack = async () => {
-    const select = selectedLabelsDataLack.map((val: any) => val.id)
+    setisLoading(true)
+    try {
+      const select = selectedLabelsDataLack.map((val: any) => val.id)
 
-    const body = {
-      roles: select
+      const body = {
+        roles: select
+      }
+
+      const res = await api.post(`${endPointApi.postfilterDataLack}`, body)
+      console.log('ressss', res.data)
+
+      if (res.data.status === 'success') {
+        const filters = res.data.filters
+        const allFilters: RoleOption[] = []
+
+        if (filters.parent && Array.isArray(filters.parent)) {
+          const parentFilters = filters.parent.map((item: any) => ({
+            id: item.column_name,
+            name: item.filter_name,
+            rol_name: 'parent',
+            filter_values: item.filter_values
+          }))
+          allFilters.push(...parentFilters)
+        }
+
+        if (filters.student && Array.isArray(filters.student)) {
+          const studentFilters = filters.student.map((item: any) => ({
+            id: item.column_name,
+            name: item.filter_name,
+            rol_name: 'student',
+            filter_values: item.filter_values
+          }))
+          allFilters.push(...studentFilters)
+        }
+
+        if (filters.teacher && Array.isArray(filters.teacher)) {
+          const teacherFilters = filters.teacher.map((item: any) => ({
+            id: item.column_name,
+            name: item.filter_name,
+            rol_name: 'teacher',
+            filter_values: item.filter_values
+          }))
+          allFilters.push(...teacherFilters)
+        }
+        console.log('allFilters', allFilters)
+
+        setFilterWishDataLack(allFilters)
+      }
+    } catch (err) {
+      console.error('Error fetching filter data:', err)
+    } finally {
+      setisLoading(false)
     }
-    const res = await api.post(`${endPointApi.postfilterDataLack}`, body)
-    const filterData: RoleOption[] = res.data.filters.map((r: any) => ({
-      id: r.column_name,
-      name: r.filter_name,
-      rol_name: r.rol_name
-    }))
-
-    setFilterWishDataLack(filterData)
   }
 
   useEffect(() => {
-    fetchFilterDataLack()
+    if (selectedLabelsDataLack.length > 0) {
+      fetchFilterDataLack()
+    }
   }, [selectedLabelsDataLack])
 
   useEffect(() => {
@@ -235,117 +349,105 @@ const CreateCampaign = () => {
   }, [selectedLabels, ids])
 
   const fetchEditCampign = async () => {
-    // setloaderMain(true)
+    setloaderMain(true)
     try {
+      // const body = {
+      //   roles: ['student', 'parent'],
+      //   announcement_id: localStorage.getItem('announcementId'),
+      //   campaign_id: ids
+      // }
+      // const resFilter = await api.post(`${endPointApi.postfilterDataLack}`, body)
+      // const selected = resFilter.data.roles.map((item: any) => ({
+      //   id: item,
+      //   name: item.charAt(0).toUpperCase() + item.slice(1)
+      // }))
+      // console.log("resFilter.data.filters",resFilter.data);
+
+      // if (resFilter.data.status === 'success') {
+      // setSelectedLabelsDataLack(selected)
+      // const filters = resFilter.data.filters
+      // const allFilters: RoleOption[] = []
+
+      // if (filters.parent && Array.isArray(filters.parent)) {
+      //   const parentFilters = filters.parent.map((item: any) => ({
+      //     id: item.column_name,
+      //     name: item.filter_name,
+      //     rol_name: 'parent',
+      //     filter_values: item.filter_values
+      //   }))
+      //   allFilters.push(...parentFilters)
+      // }
+
+      // if (filters.student && Array.isArray(filters.student)) {
+      //   const studentFilters = filters.student.map((item: any) => ({
+      //     id: item.column_name,
+      //     name: item.filter_name,
+      //     rol_name: 'student',
+      //     filter_values: item.filter_values
+      //   }))
+      //   allFilters.push(...studentFilters)
+      // }
+
+      // if (filters.teacher && Array.isArray(filters.teacher)) {
+      //   const teacherFilters = filters.teacher.map((item: any) => ({
+      //     id: item.column_name,
+      //     name: item.filter_name,
+      //     rol_name: 'teacher',
+      //     filter_values: item.filter_values
+      //   }))
+      //   allFilters.push(...teacherFilters)
+      // }
+      // console.log("allFilters",allFilters);
+
+      // setFilterWishDataLack(allFilters)
+      // setSelectedData(resFilter.data.filters)
+      // }
       const res = await api.get(`${endPointApi.getCampaignAnnounceWise}`, {
         params: {
           announcement_id: localStorage.getItem('announcementId'),
           campaign_id: ids
         }
       })
-      console.log('resres', res.data)
 
-      if (Array.isArray(res?.data?.role_only)) {
-        const selected = res.data.role_only.map((item: any) => ({
-          id: item.role_id,
-          name: item.role_name
+      if (res.data.status === 200) {
+        if (Array.isArray(res?.data?.role_only)) {
+          const selected = res.data.role_only.map((item: any) => ({
+            id: item.role_id,
+            name: item.role_name
+          }))
+          setSelectedLabels(selected)
+          // setSelectedLabelsDataLack(selected)
+        }
+        const formatted = res.data.column_name.split(',').map((val: any) => ({
+          id: val,
+          name: val
         }))
-        setSelectedLabels(selected)
-        setSelectedLabelsDataLack(selected)
+        setSelectedData(res.data.users)
+        setNote(res.data.note)
+        setStatus(res.data.campaign_status)
+        setMode(res.data.publish_mode)
+        setScheduleType(res.data.schedule)
+        setRecurringCount(res.data.frequency_count)
+        setRecurringType(res.data.frequency_type)
+        setSelectedChannel(res.data.channels)
+        setStartDateTime(dayjs(res.data.campaign_date + ' ' + res.data.formatted_campaign_time))
+        setAnnouncementTitle(res.data.announcement.title)
+        setFilterWishSelectedLabelsDataLack(formatted)
+        setloaderMain(false)
       }
-      setSelectedData(res.data.users)
-      setNote(res.data.note)
-      setStatus(res.data.campaign_status)
-      setMode(res.data.publish_mode)
-      setScheduleType(res.data.schedule)
-      setRecurringCount(res.data.frequency_count)
-      setRecurringType(res.data.frequency_type)
-      setSelectedChannel(res.data.channels)
-      setStartDateTime(dayjs(res.data.campaign_date + ' ' + res.data.formatted_campaign_time))
-      setAnnouncementTitle(res.data.announcement.title)
     } catch (err: any) {
       if (err.response?.status === 500) {
         toast.error('Internal Server Error.')
+        setloaderMain(false)
       }
     }
   }
 
   useEffect(() => {
-    fetchEditCampign()
-  }, [ids])
-
-  const launchCampaign = async (status: string) => {
-    try {
-      const repeatNum = Number(recurringCount)
-
-      if (!recurringCount || isNaN(repeatNum) || repeatNum < 2 || repeatNum > 99) {
-        setError('Please enter a number between 2 and 99')
-      }
-
-      if (!selectedIds || selectedIds.length === 0) {
-        ShowErrorToast('Please select at least one user to launch the campaign.')
-        return
-      }
-
-      if (!selectedChannel || selectedChannel == undefined) {
-        ShowErrorToast('The Communication Channels required.')
-        return
-      }
-      let date = ''
-      let time = ''
-      let timeampm = ''
-
-      if (dayjs(startDateTime).isValid()) {
-        const formatted = dayjs(startDateTime).format('YYYY-MM-DD hh:mm A')
-        const [datePart, timePart, ampm] = formatted.split(' ')
-        date = datePart || ''
-        time = timePart || ''
-        timeampm = ampm || ''
-      } else {
-        const formatted = dayjs().format('YYYY-MM-DD hh:mm A')
-        const [datePart, timePart, ampm] = formatted.split(' ')
-        date = datePart || ''
-        time = timePart || ''
-        timeampm = ampm || ''
-      }
-      const body = {
-        id: ids ? Number(ids) : 0,
-        note: note || '',
-        announcements_id: localStorage.getItem('announcementId'),
-        tenant_id: adminStore.tenant_id,
-        school_id: adminStore.school_id,
-        user_ids: selectedIds,
-        channels: ids ? [selectedChannel] : selectedChannel,
-        frequency_type: recurringType || '',
-        campaign_status: status,
-        publish_mode: mode,
-        schedule: scheduleType || '',
-        frequency_count: recurringCount || 0,
-        campaign_date: scheduleType === 'schedule' ? date : dayjs().format('YYYY-MM-DD'),
-        campaign_time: time,
-        campaign_ampm: timeampm,
-        role_ids: '1'
-      }
-      const response = await api.post(`${endPointApi.postLaunchCampaign}`, body)
-      if (response.data.status === 200) {
-        ShowSuccessToast(response.data.message)
-        if (announcementId) {
-          router.replace(
-            getLocalizedUrl(
-              `/apps/announcement/campaign?campaignId=${encodeURIComponent(btoa(announcementId))}`,
-              locale as Locale
-            )
-          )
-        } else {
-          ShowErrorToast('Invalid announcementId')
-        }
-      }
-    } catch (error: any) {
-      if (error.response?.status === 500) {
-        ShowErrorToast('Internal Server Error.')
-      }
+    if (ids) {
+      fetchEditCampign()
     }
-  }
+  }, [ids])
 
   const statuses = ['Draft', 'Ready', 'In Progress', 'Stopped', 'Done'] as const
   type StatusType = (typeof statuses)[number]
@@ -442,48 +544,205 @@ const CreateCampaign = () => {
     getNotificationViewLog()
   }, [openDialog, paginationInfoLog.page, paginationInfoLog.perPage])
 
-  const getfetchData = async () => {
-    const res = await api.get(`${endPointApi.getConnectionView}`)
-    setConnectDataLack(res.data.data[0].status_view)
-  }
-
   useEffect(() => {
-    getfetchData()
+    setConnectDataLack(connection?.connectDataLack)
   }, [])
 
-  console.log('filterWishDataLack', filterWishSelectedLabelsDataLack)
+  //filter
+  function transformRoleData(role: string, data: Record<string, any>) {
+    const result: Record<string, any> = {}
+
+    Object.entries(data).forEach(([key, value]) => {
+      // skip empty values
+      if (value === '' || value === null || (Array.isArray(value) && value.length === 0)) {
+        return
+      }
+
+      // store array values as is
+      if (Array.isArray(value)) {
+        result[key] = value
+      } else {
+        // wrap non-empty scalars into string or array based on your need
+        result[key] = value
+      }
+    })
+
+    return { [role]: result }
+  }
+
+  const student = transformRoleData('student', studentForm)
+  const parent = transformRoleData('parent', parentForm)
+  const teacher = transformRoleData('teacher', teacherForm)
+
+  const filters = { ...student, ...parent, ...teacher }
+
+  //column
+  type Item = { id: string; role: string }
+
+  // Group items by role
+  const groupByRole = (items: Item[]) =>
+    items.reduce<Record<string, string[]>>((acc, { id, role }) => {
+      if (!acc[role]) acc[role] = []
+      if (!acc[role].includes(id)) acc[role].push(id)
+      return acc
+    }, {})
+
+  const grouped = groupByRole(filterWishSelectedLabelsDataLack)
+
+  // 👉 Always prepend defaults, but only for roles that exist in selectedLabelsDataLack
+  const defaults = ['first_name', 'last_name']
+
+  selectedLabelsDataLack.forEach(sel => {
+    const role = sel.id
+    if (!grouped[role]) {
+      grouped[role] = [...defaults]
+    } else {
+      grouped[role] = [...defaults, ...grouped[role].filter(id => !defaults.includes(id))]
+    }
+  })
 
   const goFilterData = async () => {
-    const select = selectedLabelsDataLack.map((val: any) => val.id)
-    const selectColumn = filterWishSelectedLabelsDataLack.map((val: any) => val.id)
+    setisLoading(true)
 
-    const body = {
-      roles: select,
-      column_name: selectColumn,
-      tenant_id: adminStore.tenant_id,
-      school_id: adminStore.school_id.toString(),
-      page: 1,
-      per_page: 10
+    try {
+      const select = selectedLabelsDataLack.map((val: any) => val.id)
+      const selectColumn = filterWishSelectedLabelsDataLack.map((val: any) => val.id)
+
+      const body = {
+        roles: select,
+        filters: filters,
+        column_name: grouped,
+        campaign_id: 0,
+        announcement_id: 0,
+        tenant_id: adminStore.tenant_id,
+        school_id: adminStore.school_id.toString(),
+        page: 1,
+        per_page: 10
+      }
+
+      const res = await api.post(`${endPointApi.postfilterDataLack}`, body)
+
+      if (res.data.status === 'success') {
+        setSelectedData(res.data.data)
+      } else {
+        console.warn('Unexpected response:', res.data)
+        setFilterWishSelectedLabelsDataLack([])
+        setFilterWishDataLack([])
+
+        // Optionally: ShowErrorToast(res.data.message)
+      }
+    } catch (err: any) {
+      console.error('Error fetching data:', err)
+    } finally {
+      setisLoading(false)
+      // setFilterWishSelectedLabelsDataLack([])
+      // setFilterWishDataLack([])
     }
-    const res = await api.post(`${endPointApi.postfilterDataLack}`, body)
-    console.log('res', res)
-    setSelectedData(res.data.data)
-
-    // const filterData: RoleOption[] = res.data.filters.map((r: any) => ({
-    //   id: r.column_name,
-    //   name: r.filter_name,
-    //   rol_name: r.rol_name
-    // }))
-
-    // setFilterWishDataLack(filterData)
   }
-  console.log('connectDataLack', connectDataLack)
 
   useEffect(() => {
-    goFilterData()
+    if (selectedLabelsDataLack.length > 0) {
+      goFilterData()
+    }
   }, [])
+console.log("selectedData",selectedData);
+
+  const launchCampaign = async (status: string) => {
+    try {
+      const repeatNum = Number(recurringCount)
+
+      if (mode === 'recurring') {
+        if (!recurringCount || isNaN(repeatNum) || repeatNum < 2 || repeatNum > 99) {
+          setError('Please enter a number between 2 and 99')
+          return
+        }
+      }
+
+      if (connectDataLack == 1) {
+        if (!selectedIds || selectedIds.length === 0) {
+          ShowErrorToast('Please select at least one user to launch the campaign.')
+          return
+        }
+      }
+
+      if (mode === '') {
+        ShowErrorToast('Please select publishing mode.')
+        return
+      }
+      if (selectedChannel.length == 0 || !selectedChannel || selectedChannel == undefined) {
+        ShowErrorToast('The Communication Channels required.')
+        return
+      }
+      let date = ''
+      let time = ''
+      let timeampm = ''
+
+      if (dayjs(startDateTime).isValid()) {
+        const formatted = dayjs(startDateTime).format('YYYY-MM-DD HH:mm')
+        const [datePart, timePart, ampm] = formatted.split(' ')
+        date = datePart || ''
+        time = timePart || ''
+        timeampm = ampm || ''
+      } else {
+        const formatted = dayjs().format('YYYY-MM-DD HH:mm')
+        const [datePart, timePart, ampm] = formatted.split(' ')
+        date = datePart || ''
+        time = timePart || ''
+        timeampm = ampm || ''
+      }
+      const selectedFilter = filterWishSelectedLabelsDataLack.map((val: any) => val.id)
+
+      const body = {
+        id: ids ? Number(ids) : 0,
+        note: note || '',
+        announcements_id: localStorage.getItem('announcementId'),
+        tenant_id: adminStore.tenant_id,
+        school_id: adminStore.school_id,
+        user_ids: selectedIds,
+        channels: ids ? [selectedChannel] : selectedChannel,
+        frequency_type: recurringType || '',
+        campaign_status: status,
+        publish_mode: mode,
+        schedule: scheduleType || '',
+        frequency_count: mode == 'one_time' ? 1 : recurringCount,
+        campaign_date: scheduleType === 'schedule' ? date : dayjs().format('YYYY-MM-DD'),
+        campaign_time: time,
+        // campaign_ampm: "am",
+        role_ids: '1',
+        column_name: selectedFilter,
+        filters: filters,
+        db_selected_column: grouped
+      }
+      setisLoading(true)
+      console.log("body",body);
+      
+      const response = await api.post(`${endPointApi.postLaunchCampaign}`, body)
+      if (response.data.status === 200) {
+        ShowSuccessToast(response.data.message)
+        if (announcementId) {
+          router.replace(
+            getLocalizedUrl(
+              `/apps/announcement/campaign?campaignId=${encodeURIComponent(btoa(announcementId))}`,
+              locale as Locale
+            )
+          )
+        } else {
+          ShowErrorToast('Invalid announcementId')
+          setisLoading(false)
+        }
+      }
+    } catch (error: any) {
+      setisLoading(false)
+      if (error.response?.status === 500) {
+        ShowErrorToast('Internal Server Error.')
+        setisLoading(false)
+      }
+    }
+  }
+
   return (
     <>
+      {isLoading && <Loader />}
       <p style={{ color: settings.primaryColor }} className='font-bold flex items-center justify-between gap-2 mb-1'>
         <span className='flex items-center gap-2'>
           <span
@@ -509,81 +768,18 @@ const CreateCampaign = () => {
         )}
       </p>
 
-      {/* <Card>
-        <Box p={3} display='flex' justifyContent='space-between' alignItems='center'>
-          <Typography variant='h6' fontWeight={600}>
-            Launch Campaign
-          </Typography>
-          {ids && (
-            <Button variant='contained' onClick={() => setOpenDialog(true)}>
-              View Log
-            </Button>
-          )}
-        </Box>
-      </Card> */}
-
-      <Card sx={{ mt: 4 }}>
-        <Box p={6}>
-          {/* Audience Selection */}
-          <Typography variant='h6' fontWeight={600} mb={3}>
-            Filter
-          </Typography>
-          {connectDataLack ? (
-            <>
-              <Grid item xs={12} md={12}>
-                <Stack direction='row' spacing={2} alignItems='center'>
-                  <Autocomplete
-                    multiple
-                    disableCloseOnSelect
-                    options={rolesListDataLack}
-                    getOptionLabel={option => option.name}
-                    isOptionEqualToValue={(option, value) => option.id === value.id}
-                    value={selectedLabelsDataLack}
-                    onChange={(event, newValue) => handleFilterChangeDataLack(newValue)}
-                    sx={{ width: 300 }}
-                    renderInput={params => <TextField {...params} label='Select Roles' />}
-                  />
-
-                  <Autocomplete
-                    multiple
-                    disableCloseOnSelect
-                    options={filterWishDataLack}
-                    getOptionLabel={option => option.name}
-                    isOptionEqualToValue={(option, value) => option.id === value.id}
-                    value={filterWishSelectedLabelsDataLack}
-                    onChange={(event, newValue) => handleFilterRoleUserChangeDataLack(newValue)}
-                    sx={{ width: 300 }}
-                    renderInput={params => <TextField {...params} label='Select Filter' />}
-                  />
-
-                  <Button variant='contained' onClick={goFilterData}>
-                    Go
-                  </Button>
-                </Stack>
-              </Grid>
-            </>
-          ) : (
-            <Grid container spacing={2} mb={4}>
-              <Autocomplete
-                multiple
-                disableCloseOnSelect
-                options={rolesList}
-                getOptionLabel={option => option.name}
-                isOptionEqualToValue={(option, value) => option.id === value.id}
-                value={selectedLabels}
-                onChange={(event, newValue) => handleFilterChange(newValue)}
-                sx={{ width: 400, marginBottom: 2 }}
-                renderInput={params => <TextField {...params} label='Select Roles' />}
-              />
-            </Grid>
-          )}
-        </Box>
-      </Card>
       <Card sx={{ mt: 4 }}>
         <Box p={6} position='relative'>
+          {/* {loadingDataLack ? (
+            <Grid container spacing={2}>
+              <Grid item>
+                <Skeleton variant='rectangular' width={1340} height={60} className='rounded-md' />
+              </Grid>
+            </Grid>
+          ) : ( */}
           <TextField
-            label='Note'
-            placeholder='Note.....'
+            label='Campaign title'
+            placeholder='Campaign title.....'
             value={note}
             onChange={e => {
               if (e.target.value?.length <= 100) {
@@ -592,11 +788,11 @@ const CreateCampaign = () => {
             }}
             fullWidth
             multiline
-            minRows={2}
+            minRows={1}
             error={note?.length > 100}
             helperText={`${note?.length || 0}/100 characters`}
           />
-
+          {/* )} */}
           {/* Icon positioned at bottom right */}
           <Box
             position='absolute'
@@ -620,35 +816,51 @@ const CreateCampaign = () => {
         </Box>
       </Card>
 
-      <Card sx={{ mt: 4 }}>
-        <Box p={6}>
-          {/* <Button variant='contained'>
-              Bulk Delete
-            </Button> */}
-          {/* Grid */}
-          <AudienceGrid selectedData={selectedData} setSelectedIds={setSelectedIds} />
-          {/* <AudienceGrid selectedData={selectedData} setSelectedIds={setSelectedIds} /> */}
-        </Box>
-      </Card>
+      <FilterCampaign
+        roleLoading={roleLoading}
+        connectDataLack={connectDataLack}
+        rolesListDataLack={rolesListDataLack}
+        selectedLabelsDataLack={selectedLabelsDataLack}
+        commanColumnFilter={commanColumnFilter}
+        setCommanColumnFilter={setCommanColumnFilter}
+        rolesList={rolesList}
+        selectedLabels={selectedLabels}
+        parentForm={parentForm}
+        teacherForm={teacherForm}
+        studentForm={studentForm}
+        setParentForm={setParentForm}
+        setTeacherForm={setTeacherForm}
+        setStudentForm={setStudentForm}
+        filterWishDataLack={filterWishDataLack}
+        filterWishSelectedLabelsDataLack={filterWishSelectedLabelsDataLack}
+        filterWishCommonColumn={filterWishCommonColumn}
+        setFilterWishCommonColumn={setFilterWishCommonColumn}
+        setFilterWishSelectedLabelsDataLack={setFilterWishSelectedLabelsDataLack}
+        setSelectedLabelsDataLack={setSelectedLabelsDataLack}
+        selectedData={selectedData}
+        goFilterData={goFilterData}
+        setSelectedData={setSelectedData}
+        setSelectedLabels={setSelectedLabels}
+      />
+      {/* <Card sx={{ mt: 4 }}> */}
+      <Box mt={4}>
+        {connectDataLack == 0 ? (
+          <LocalAudienceGrid selectedData={selectedData} setSelectedIds={setSelectedIds} />
+        ) : (
+          <AudienceGrid
+            selectedData={selectedData}
+            setSelectedIds={setSelectedIds}
+            connectDataLack={connectDataLack}
+            selectedLabelsDataLack={selectedLabelsDataLack}
+            setSelectRowId={setSelectRowId}
+            selectRowId={selectRowId}
+          />
+        )}
+      </Box>
+      {/* </Card> */}
       <Card sx={{ mt: 4, overflow: 'visible' }}>
         <Box p={6}>
           <Grid container spacing={4}>
-            {/* <Grid item xs={12} md={4}>
-              <TextField
-                label='Campaign Status'
-                select
-                fullWidth
-                value={status}
-                onChange={e => setStatus(e.target.value)}
-              >
-                {campaignStatusType.map((option, index) => (
-                  <MenuItem key={index} value={option.value}>
-                    {option.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid> */}
-
             {/* Publishing Mode */}
             <Grid item xs={12} md={4}>
               <TextField
@@ -694,7 +906,8 @@ const CreateCampaign = () => {
                       label='Start Date Time'
                       value={startDateTime}
                       onChange={newValue => setStartDateTime(newValue)}
-                      format='DD-MM-YYYY hh:mm A'
+                      format='DD-MM-YYYY HH:mm'
+                      ampm={false}      
                       minDateTime={dayjs()}
                       slotProps={{
                         textField: {
@@ -959,29 +1172,49 @@ const CreateCampaign = () => {
           {/* Action Buttons */}
           <Box display='flex' alignItems='center' gap={2} width='100%'>
             {/* Left-side buttons */}
-            <Button
-              variant='contained'
-              onClick={() => launchCampaign('draft')}
-              disabled={status === 'stop' || status === 'in_progress' || status === 'done'}
-            >
-              Draft
-            </Button>
-            <Button
-              variant='contained'
-              onClick={() => launchCampaign('in_progress')}
-              disabled={status === 'stop' || status === 'in_progress' || status === 'done'}
-            >
-              In Progress
-            </Button>
-            {ids && (
-              <Button
-                variant='contained'
-                onClick={() => launchCampaign(status === 'stop' ? 'in_progress' : 'stop')}
-                disabled={status === 'done'}
-              >
-                {status === 'stop' ? 'Continue' : 'Stop'}
-              </Button>
-            )}
+            {status !== 'done' ? (
+              <>
+                {!ids && (
+                  <>
+                    <Button
+                      onClick={() => launchCampaign('draft')}
+                      disabled={status === 'stop' || status === 'in_progress'}
+                      style={{ backgroundColor: '#8d8d8dff', color: 'white' }}
+                    >
+                      Save as Draft
+                    </Button>
+
+                    <Button
+                      variant='contained'
+                      onClick={() => launchCampaign('in_progress')}
+                      disabled={status === 'stop' || status === 'in_progress'}
+                    >
+                      Launch Campaign
+                    </Button>
+                  </>
+                )}
+                {ids && (
+                  <Button
+                    variant='contained'
+                    onClick={() => launchCampaign(status === 'stop' ? 'in_progress' : 'stop')}
+                    sx={{
+                      backgroundColor: status !== 'stop' ? '#c40c0c' : '#1f5634',
+                      color: 'white',
+                      '&:hover': {
+                        backgroundColor: status !== 'stop' ? '#a80808' : '#144d28'
+                      },
+                      '&.Mui-disabled': {
+                        backgroundColor: '#e0e0e0',
+                        color: '#a0a0a0'
+                      }
+                    }}
+                  >
+                    {status === 'stop' ? 'Continue' : 'Stop'}
+                  </Button>
+                )}
+              </>
+            ) : null}
+
             <Button
               variant='outlined'
               onClick={() =>

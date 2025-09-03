@@ -1,7 +1,7 @@
 'use client'
 import '@tanstack/table-core'
 // React Imports
-import { useEffect, useState, useMemo, MouseEvent } from 'react'
+import { useEffect, useState, useMemo, MouseEvent, useRef } from 'react'
 
 // MUI Imports
 import Card from '@mui/material/Card'
@@ -77,6 +77,7 @@ import DeleteGialog from '@/comman/dialog/DeleteDialog'
 import ConfirmDialog from '@/comman/dialog/ConfirmDialog'
 import { api } from '@/utils/axiosInstance'
 import endPointApi from '@/utils/endPointApi'
+import CircularProgress, { CircularProgressProps } from '@mui/material/CircularProgress'
 
 const MenuProps = {
   PaperProps: {
@@ -130,35 +131,6 @@ const fuzzyFilter: FilterFn<any> = (row, columnId, value, addMeta) => {
   // Return if the item should be filtered in/out
   return itemRank.passed
 }
-
-// const DebouncedInput = ({
-//   value: initialValue,
-//   onChange,
-//   debounce = 500,
-//   ...props
-// }: {
-//   value: string | number
-//   onChange: (value: string | number) => void
-//   debounce?: number
-// } & Omit<TextFieldProps, 'onChange'>) => {
-//   // States
-//   const [value, setValue] = useState(initialValue)
-
-//   useEffect(() => {
-//     setValue(initialValue)
-//   }, [initialValue])
-
-//   useEffect(() => {
-//     const timeout = setTimeout(() => {
-//       onChange(value)
-//     }, debounce)
-
-//     return () => clearTimeout(timeout)
-//     // eslint-disable-next-line react-hooks/exhaustive-deps
-//   }, [value])
-
-//   return <TextField {...props} value={value} onChange={e => setValue(e.target.value)} size='small' />
-// }
 
 const DebouncedInput = ({
   value: initialValue,
@@ -239,6 +211,7 @@ const UserListTable = ({ tableData }: { tableData?: UsersType[] }) => {
   const [searchData, setSearchData] = useState<string>('')
   const [selectedUser, setSelectedUser] = useState<any>(null) // ideally type this
   const [loading, setLoading] = useState(false)
+  const [loadingSyn, setLoadingsync] = useState(false)
   const [totalRows, setTotalRows] = useState(0)
   const [totalUser, setTotalUser] = useState<{ active_count: number; inactive_count: number }>({
     active_count: 0,
@@ -265,7 +238,11 @@ const UserListTable = ({ tableData }: { tableData?: UsersType[] }) => {
   const [selectedDeleteIdStatus, setSelectedDeleteStatus] = useState<string | null>(null)
   const [rolesList, setRolesList] = useState<{ id: string | number; name: string }[]>([])
 
+  const fetchedRef = useRef(false)
   useEffect(() => {
+    if (fetchedRef.current) return
+    fetchedRef.current = true
+
     const fetchRoles = async () => {
       try {
         setLoading(true)
@@ -599,11 +576,8 @@ const UserListTable = ({ tableData }: { tableData?: UsersType[] }) => {
 
   useEffect(() => {
     fetchUsers()
-  }, [role, status, searchData, page, rowsPerPage])
-
-  useEffect(() => {
     getUserCount()
-  }, [role, status])
+  }, [role, status, searchData, page, rowsPerPage])
 
   const getUserCount = () => {
     api.get(`${endPointApi.getUserCount}`).then(res => setTotalUser(res.data.data))
@@ -673,15 +647,13 @@ const UserListTable = ({ tableData }: { tableData?: UsersType[] }) => {
       const response = await api.get(`${endPointApi.dataLackFetchUsers}`, {
         params: {
           sync: true,
-          tenant_id: "icbmyschool",
-          school_id: 16,
-          // tenant_id: adminStore?.tenant_id?.toString(),
-          // school_id: adminStore?.school_id?.toString(),
+          tenant_id: adminStore?.tenant_id?.toString(),
+          school_id: adminStore?.school_id?.toString(),
           return_records: 1
         }
       })
 
-      if (response.data.status === "success") {
+      if (response.data.status === 'success') {
         toast.success('Users synced successfully')
         fetchUsers()
       }
@@ -729,8 +701,6 @@ const UserListTable = ({ tableData }: { tableData?: UsersType[] }) => {
   }
 
   const handleOpenMultipleRoleDialog = () => {
-    console.log('clicked save')
-
     if (selectedUserIds.length === 0) {
       toast.warning('Please select at least one user.')
       setRoleName([])
@@ -766,9 +736,67 @@ const UserListTable = ({ tableData }: { tableData?: UsersType[] }) => {
     }
   }
 
+  const [progress, setProgress] = useState(10)
+
+  useEffect(() => {
+    let timer: NodeJS.Timeout
+    if (loading) {
+      setProgress(0)
+      timer = setInterval(() => {
+        setProgress(prev => (prev >= 100 ? 1 : prev + 1))
+      }, 80)
+    } else {
+      clearInterval(timer)
+      setProgress(0) // reset
+    }
+    return () => clearInterval(timer)
+  }, [loading])
+
   return (
     <>
-      {/* {loading && <Loader />} */}
+      {loading && (
+        <Box
+          sx={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0,0,0,0.5)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 9999
+          }}
+        >
+          <Box sx={{ position: 'relative', display: 'inline-flex' }}>
+            <CircularProgress
+              variant='determinate'
+              value={progress}
+              size={64} // same size as w-16 h-16
+              thickness={4} // same as border-4
+            />
+            <Box
+              sx={{
+                top: 0,
+                left: 0,
+                bottom: 0,
+                right: 0,
+                position: 'absolute',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Typography
+                variant='caption'
+                component='div'
+                sx={{ color: 'white', fontSize: '0.9rem', fontWeight: 500 }}
+              >
+                {/* {`${Math.round(progress)}%`} */}
+              </Typography>
+            </Box>
+          </Box>
+        </Box>
+      )}
+
       <Grid container spacing={6} sx={{ mt: 0, mb: 5 }}>
         {/* Active Users */}
         <Grid item xs={12} sm={12} md={6} lg={6} className='pt-0'>
@@ -1249,7 +1277,7 @@ const StatusOptionMenu: React.FC<StatusOptionMenuProps> = ({
               {/* <img src='/images/logos/Microsoft-Icon.png' alt='Microsoft' className='w-[17px] h-[17px]' /> */}
               <i className={classnames('ri-database-line', 'text-[16px]')} />
             </CustomAvatar>
-            Connect
+            Sync with Datalake
           </MenuItem>
         )}
       </Menu>
